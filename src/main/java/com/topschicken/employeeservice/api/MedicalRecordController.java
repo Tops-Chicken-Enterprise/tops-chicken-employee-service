@@ -8,6 +8,7 @@ import com.topschicken.employeeservice.entity.enums.FitnessStatus;
 import com.topschicken.employeeservice.service.MedicalRecordService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -92,6 +93,17 @@ public class MedicalRecordController {
         MedicalRecordResponseDto response = medicalRecordService.updateMedicalRecord(id, requestDto);
         return ResponseEntity.ok(ApiResponseDto.success(HttpStatus.OK.value(),
                 "Medical record updated successfully", response));
+    }
+
+    @PostMapping("/bulk")
+    public ResponseEntity<ApiResponseDto<List<MedicalRecordResponseDto>>> createMedicalRecordsBulk(
+            @RequestBody @NotEmpty(message = "Medical record list cannot be empty")
+            List<@Valid MedicalRecordRequestDto> requestDtos) {
+        log.info("REST request to bulk create {} medical records", requestDtos.size());
+        List<MedicalRecordResponseDto> response = medicalRecordService.createMedicalRecordsBulk(requestDtos);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponseDto.success(HttpStatus.CREATED.value(),
+                        "Medical records created successfully", response));
     }
 
     @DeleteMapping("/{id}")

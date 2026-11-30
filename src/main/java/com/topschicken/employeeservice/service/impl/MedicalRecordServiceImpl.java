@@ -20,7 +20,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -138,6 +141,42 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
         MedicalRecord updated = medicalRecordRepository.saveAndFlush(medicalRecord);
         log.info("Successfully updated medical record ID: {}", id);
         return medicalRecordMapper.toResponseDto(updated);
+    }
+
+    @Override
+    @Transactional
+    public List<MedicalRecordResponseDto> createMedicalRecordsBulk(List<MedicalRecordRequestDto> requestDtos) {
+        log.info("Creating {} medical records in bulk", requestDtos.size());
+
+        Map<Long, Employee> employeeCache = new HashMap<>();
+        List<MedicalRecord> recordsToSave = new ArrayList<>();
+
+        for (MedicalRecordRequestDto dto : requestDtos) {
+            validateDates(dto.getCheckupDate(), dto.getExpiryDate());
+
+            Employee employee = employeeCache.computeIfAbsent(dto.getEmployeeId(), empId ->
+                    employeeRepository.findById(empId)
+                            .orElseThrow(() -> new ResourceNotFoundException("Employee not found with ID: " + empId))
+            );
+
+            MedicalRecord medicalRecord = medicalRecordMapper.toEntity(dto);
+            medicalRecord.setEmployee(employee);
+
+            if (dto.getVerifiedById() != null) {
+                Employee verifier = employeeCache.computeIfAbsent(dto.getVerifiedById(), verifierId ->
+                        employeeRepository.findById(verifierId)
+                                .orElseThrow(() -> new ResourceNotFoundException(
+                                        "Verifier employee not found with ID: " + verifierId))
+                );
+                medicalRecord.setVerifiedBy(verifier);
+            }
+
+            recordsToSave.add(medicalRecord);
+        }
+
+        List<MedicalRecord> savedRecords = medicalRecordRepository.saveAll(recordsToSave);
+        log.info("Successfully created {} medical records in bulk", savedRecords.size());
+        return medicalRecordMapper.toResponseDtoList(savedRecords);
     }
 
     @Override

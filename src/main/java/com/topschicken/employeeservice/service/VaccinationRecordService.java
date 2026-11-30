@@ -22,5 +22,7 @@ public interface VaccinationRecordService {
 
     VaccinationRecordResponseDto updateVaccinationRecord(Long id, VaccinationRecordRequestDto requestDto);
 
+    List<VaccinationRecordResponseDto> createVaccinationRecordsBulk(List<VaccinationRecordRequestDto> requestDtos);
+
     void deleteVaccinationRecord(Long id);
 }

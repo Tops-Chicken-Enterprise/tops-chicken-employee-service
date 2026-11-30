@@ -8,6 +8,7 @@ import com.topschicken.employeeservice.entity.enums.VaccinationStatus;
 import com.topschicken.employeeservice.service.VaccinationRecordService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -88,6 +89,18 @@ public class VaccinationRecordController {
         VaccinationRecordResponseDto response = vaccinationRecordService.updateVaccinationRecord(id, requestDto);
         return ResponseEntity.ok(ApiResponseDto.success(HttpStatus.OK.value(),
                 "Vaccination record updated successfully", response));
+    }
+
+    @PostMapping("/bulk")
+    public ResponseEntity<ApiResponseDto<List<VaccinationRecordResponseDto>>> createVaccinationRecordsBulk(
+            @RequestBody @NotEmpty(message = "Vaccination record list cannot be empty")
+            List<@Valid VaccinationRecordRequestDto> requestDtos) {
+        log.info("REST request to bulk create {} vaccination records", requestDtos.size());
+        List<VaccinationRecordResponseDto> response =
+                vaccinationRecordService.createVaccinationRecordsBulk(requestDtos);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponseDto.success(HttpStatus.CREATED.value(),
+                        "Vaccination records created successfully", response));
     }
 
     @DeleteMapping("/{id}")

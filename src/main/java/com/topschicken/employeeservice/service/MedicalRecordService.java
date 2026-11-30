@@ -24,5 +24,7 @@ public interface MedicalRecordService {
 
     MedicalRecordResponseDto updateMedicalRecord(Long id, MedicalRecordRequestDto requestDto);
 
+    List<MedicalRecordResponseDto> createMedicalRecordsBulk(List<MedicalRecordRequestDto> requestDtos);
+
     void deleteMedicalRecord(Long id);
 }
