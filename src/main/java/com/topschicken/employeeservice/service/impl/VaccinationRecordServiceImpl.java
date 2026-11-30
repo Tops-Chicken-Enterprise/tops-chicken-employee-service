@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.util.List;
+import java.util.*;
 
 @Slf4j
 @Service
@@ -158,6 +158,60 @@ public class VaccinationRecordServiceImpl implements VaccinationRecordService {
         VaccinationRecord updated = vaccinationRecordRepository.saveAndFlush(record);
         log.info("Successfully updated vaccination record ID: {}", id);
         return vaccinationRecordMapper.toResponseDto(updated);
+    }
+
+    @Override
+    @Transactional
+    public List<VaccinationRecordResponseDto> createVaccinationRecordsBulk(
+            List<VaccinationRecordRequestDto> requestDtos) {
+        log.info("Creating {} vaccination records in bulk", requestDtos.size());
+
+        Map<Long, Employee> employeeCache = new HashMap<>();
+        Map<Long, VaccineType> vaccineTypeCache = new HashMap<>();
+        Set<String> payloadUniqueKeys = new HashSet<>();
+        List<VaccinationRecord> recordsToSave = new ArrayList<>();
+
+        for (VaccinationRecordRequestDto dto : requestDtos) {
+            String uniqueKey = dto.getEmployeeId() + ":" + dto.getVaccineTypeId() + ":" + dto.getDoseNumber();
+            if (!payloadUniqueKeys.add(uniqueKey)) {
+                throw new DuplicateResourceException(String.format(
+                        "Duplicate entry in request payload for employee ID %d, vaccine type ID %d, dose %d",
+                        dto.getEmployeeId(), dto.getVaccineTypeId(), dto.getDoseNumber()));
+            }
+
+            if (vaccinationRecordRepository.existsByEmployeeIdAndVaccineTypeIdAndDoseNumber(
+                    dto.getEmployeeId(), dto.getVaccineTypeId(), dto.getDoseNumber())) {
+                throw new DuplicateResourceException(String.format(
+                        "Vaccination record already exists for employee ID %d, vaccine type ID %d, dose %d",
+                        dto.getEmployeeId(), dto.getVaccineTypeId(), dto.getDoseNumber()));
+            }
+
+            Employee employee = employeeCache.computeIfAbsent(dto.getEmployeeId(), empId ->
+                    employeeRepository.findById(empId)
+                            .orElseThrow(() -> new ResourceNotFoundException("Employee not found with ID: " + empId))
+            );
+
+            VaccineType vaccineType = vaccineTypeCache.computeIfAbsent(dto.getVaccineTypeId(), typeId ->
+                    vaccineTypeRepository.findById(typeId)
+                            .orElseThrow(() -> new ResourceNotFoundException(
+                                    "Vaccine type not found with ID: " + typeId))
+            );
+
+            LocalDate resolvedExpiryDate = resolveAndValidateExpiryDate(
+                    dto.getAdministeredDate(), dto.getExpiryDate(), vaccineType);
+
+            VaccinationRecord record = vaccinationRecordMapper.toEntity(dto);
+            record.setEmployee(employee);
+            record.setVaccineType(vaccineType);
+            record.setExpiryDate(resolvedExpiryDate);
+            record.setStatus(dto.getStatus() != null ? dto.getStatus() : VaccinationStatus.VALID);
+
+            recordsToSave.add(record);
+        }
+
+        List<VaccinationRecord> savedRecords = vaccinationRecordRepository.saveAll(recordsToSave);
+        log.info("Successfully created {} vaccination records in bulk", savedRecords.size());
+        return vaccinationRecordMapper.toResponseDtoList(savedRecords);
     }
 
     @Override
