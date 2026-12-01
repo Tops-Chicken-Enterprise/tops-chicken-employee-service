@@ -49,13 +49,14 @@ public interface EmployeeMapper {
     Employee toEntity(EmployeeRequestDto requestDto);
 
     @Mapping(target = "id", ignore = true)
-    @Mapping(target = "empCode", ignore = true) // General updates should not modify empCode
+    @Mapping(target = "empCode", ignore = true)
     @Mapping(target = "designation", ignore = true)
     @Mapping(target = "supervisor", ignore = true)
     @Mapping(target = "addresses", ignore = true)
     @Mapping(target = "bankAccounts", ignore = true)
     @Mapping(target = "documents", ignore = true)
     @Mapping(target = "wso2UserId", ignore = true)
+    @Mapping(target = "profileImageUrl", ignore = true)
     void updateEntityFromDto(EmployeeRequestDto requestDto, @MappingTarget Employee employee);
 
     EmployeeAddressResponseDto addressToResponseDto(EmployeeAddress address);

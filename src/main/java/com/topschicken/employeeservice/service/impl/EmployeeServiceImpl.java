@@ -3,17 +3,20 @@ package com.topschicken.employeeservice.service.impl;
 import com.topschicken.employeeservice.dto.request.EmployeeRequestDto;
 import com.topschicken.employeeservice.dto.request.EmployeeTransferRequestDto;
 import com.topschicken.employeeservice.dto.response.EmployeeResponseDto;
+import com.topschicken.employeeservice.dto.response.FileUploadResponseDto;
 import com.topschicken.employeeservice.dto.response.paginate.PageMetaDataDto;
 import com.topschicken.employeeservice.dto.response.paginate.PagedResponseDto;
 import com.topschicken.employeeservice.entity.Employee;
 import com.topschicken.employeeservice.entity.JobDesignation;
 import com.topschicken.employeeservice.entity.enums.EmploymentStatus;
+import com.topschicken.employeeservice.entity.enums.FileCategory;
 import com.topschicken.employeeservice.exception.BusinessValidationException;
 import com.topschicken.employeeservice.exception.DuplicateResourceException;
 import com.topschicken.employeeservice.exception.ResourceNotFoundException;
 import com.topschicken.employeeservice.repository.EmployeeRepository;
 import com.topschicken.employeeservice.repository.JobDesignationRepository;
 import com.topschicken.employeeservice.service.EmployeeService;
+import com.topschicken.employeeservice.service.integration.AzureBlobStorageService;
 import com.topschicken.employeeservice.service.integration.Wso2IdentityClientService;
 import com.topschicken.employeeservice.util.mapper.EmployeeMapper;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Objects;
 
@@ -38,6 +42,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     private final EmployeeMapper employeeMapper;
     private final Wso2IdentityClientService wso2IdentityClientService;
     private final TransactionTemplate transactionTemplate;
+    private final AzureBlobStorageService azureBlobStorageService;
 
     @Override
     public EmployeeResponseDto createEmployee(EmployeeRequestDto requestDto) {
@@ -366,5 +371,72 @@ public class EmployeeServiceImpl implements EmployeeService {
                 employeeMapper.toResponseDtoList(page.getContent()),
                 PageMetaDataDto.from(page)
         );
+    }
+
+    @Override
+    public FileUploadResponseDto uploadProfileImage(Long id, MultipartFile file) {
+        log.info("Uploading profile image for employee ID: {}", id);
+
+        Employee employee = employeeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found with ID: " + id));
+
+        FileUploadResponseDto uploadResult = azureBlobStorageService.uploadFile(
+                file, employee.getEmpCode(), FileCategory.PROFILE_IMAGE
+        );
+
+        String oldBlobPath;
+        try {
+            assert transactionTemplate.getTransactionManager() != null;
+            TransactionTemplate requiresNewTemplate =
+                    new TransactionTemplate(transactionTemplate.getTransactionManager());
+            requiresNewTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+            oldBlobPath = requiresNewTemplate.execute(status -> {
+                Employee empToUpdate = employeeRepository.findById(id)
+                        .orElseThrow(() -> new ResourceNotFoundException("Employee not found with ID: " + id));
+                String previousPath = empToUpdate.getProfileImageUrl();
+                empToUpdate.setProfileImageUrl(uploadResult.getBlobPath());
+                employeeRepository.saveAndFlush(empToUpdate);
+                return previousPath;
+            });
+        } catch (Exception ex) {
+            log.error("Failed to update profile image path in DB for employee ID: {}. Rolling back uploaded blob.", id, ex);
+            azureBlobStorageService.deleteFileSafely(uploadResult.getBlobPath());
+            throw ex;
+        }
+
+        if (oldBlobPath != null && !oldBlobPath.isBlank()) {
+            azureBlobStorageService.deleteFileSafely(oldBlobPath);
+        }
+
+        log.info("Successfully updated profile image for employee ID: {}", id);
+        return uploadResult;
+    }
+
+    @Override
+    public void deleteProfileImage(Long id) {
+        log.info("Deleting profile image for employee ID: {}", id);
+
+        assert transactionTemplate.getTransactionManager() != null;
+        TransactionTemplate requiresNewTemplate =
+                new TransactionTemplate(transactionTemplate.getTransactionManager());
+        requiresNewTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        String oldBlobPath = requiresNewTemplate.execute(status -> {
+            Employee employee = employeeRepository.findById(id)
+                    .orElseThrow(() -> new ResourceNotFoundException("Employee not found with ID: " + id));
+
+            String previousPath = employee.getProfileImageUrl();
+            if (previousPath == null || previousPath.isBlank()) {
+                throw new ResourceNotFoundException("No profile image found for employee ID: " + id);
+            }
+
+            employee.setProfileImageUrl(null);
+            employeeRepository.saveAndFlush(employee);
+            return previousPath;
+        });
+
+        azureBlobStorageService.deleteFileSafely(oldBlobPath);
+        log.info("Successfully deleted profile image for employee ID: {}", id);
     }
 }
