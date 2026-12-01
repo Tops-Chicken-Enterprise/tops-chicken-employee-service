@@ -374,21 +374,36 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     @Override
-    @Transactional
     public FileUploadResponseDto uploadProfileImage(Long id, MultipartFile file) {
         log.info("Uploading profile image for employee ID: {}", id);
 
         Employee employee = employeeRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found with ID: " + id));
 
-        String oldBlobPath = employee.getProfileImageUrl();
-
         FileUploadResponseDto uploadResult = azureBlobStorageService.uploadFile(
                 file, employee.getEmpCode(), FileCategory.PROFILE_IMAGE
         );
 
-        employee.setProfileImageUrl(uploadResult.getBlobPath());
-        employeeRepository.saveAndFlush(employee);
+        String oldBlobPath;
+        try {
+            assert transactionTemplate.getTransactionManager() != null;
+            TransactionTemplate requiresNewTemplate =
+                    new TransactionTemplate(transactionTemplate.getTransactionManager());
+            requiresNewTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+            oldBlobPath = requiresNewTemplate.execute(status -> {
+                Employee empToUpdate = employeeRepository.findById(id)
+                        .orElseThrow(() -> new ResourceNotFoundException("Employee not found with ID: " + id));
+                String previousPath = empToUpdate.getProfileImageUrl();
+                empToUpdate.setProfileImageUrl(uploadResult.getBlobPath());
+                employeeRepository.saveAndFlush(empToUpdate);
+                return previousPath;
+            });
+        } catch (Exception ex) {
+            log.error("Failed to update profile image path in DB for employee ID: {}. Rolling back uploaded blob.", id, ex);
+            azureBlobStorageService.deleteFileSafely(uploadResult.getBlobPath());
+            throw ex;
+        }
 
         if (oldBlobPath != null && !oldBlobPath.isBlank()) {
             azureBlobStorageService.deleteFileSafely(oldBlobPath);
@@ -399,20 +414,27 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     @Override
-    @Transactional
     public void deleteProfileImage(Long id) {
         log.info("Deleting profile image for employee ID: {}", id);
 
-        Employee employee = employeeRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Employee not found with ID: " + id));
+        assert transactionTemplate.getTransactionManager() != null;
+        TransactionTemplate requiresNewTemplate =
+                new TransactionTemplate(transactionTemplate.getTransactionManager());
+        requiresNewTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
-        String oldBlobPath = employee.getProfileImageUrl();
-        if (oldBlobPath == null || oldBlobPath.isBlank()) {
-            throw new ResourceNotFoundException("No profile image found for employee ID: " + id);
-        }
+        String oldBlobPath = requiresNewTemplate.execute(status -> {
+            Employee employee = employeeRepository.findById(id)
+                    .orElseThrow(() -> new ResourceNotFoundException("Employee not found with ID: " + id));
 
-        employee.setProfileImageUrl(null);
-        employeeRepository.saveAndFlush(employee);
+            String previousPath = employee.getProfileImageUrl();
+            if (previousPath == null || previousPath.isBlank()) {
+                throw new ResourceNotFoundException("No profile image found for employee ID: " + id);
+            }
+
+            employee.setProfileImageUrl(null);
+            employeeRepository.saveAndFlush(employee);
+            return previousPath;
+        });
 
         azureBlobStorageService.deleteFileSafely(oldBlobPath);
         log.info("Successfully deleted profile image for employee ID: {}", id);
