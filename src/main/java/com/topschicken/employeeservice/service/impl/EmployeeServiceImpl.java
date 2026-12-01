@@ -3,17 +3,20 @@ package com.topschicken.employeeservice.service.impl;
 import com.topschicken.employeeservice.dto.request.EmployeeRequestDto;
 import com.topschicken.employeeservice.dto.request.EmployeeTransferRequestDto;
 import com.topschicken.employeeservice.dto.response.EmployeeResponseDto;
+import com.topschicken.employeeservice.dto.response.FileUploadResponseDto;
 import com.topschicken.employeeservice.dto.response.paginate.PageMetaDataDto;
 import com.topschicken.employeeservice.dto.response.paginate.PagedResponseDto;
 import com.topschicken.employeeservice.entity.Employee;
 import com.topschicken.employeeservice.entity.JobDesignation;
 import com.topschicken.employeeservice.entity.enums.EmploymentStatus;
+import com.topschicken.employeeservice.entity.enums.FileCategory;
 import com.topschicken.employeeservice.exception.BusinessValidationException;
 import com.topschicken.employeeservice.exception.DuplicateResourceException;
 import com.topschicken.employeeservice.exception.ResourceNotFoundException;
 import com.topschicken.employeeservice.repository.EmployeeRepository;
 import com.topschicken.employeeservice.repository.JobDesignationRepository;
 import com.topschicken.employeeservice.service.EmployeeService;
+import com.topschicken.employeeservice.service.integration.AzureBlobStorageService;
 import com.topschicken.employeeservice.service.integration.Wso2IdentityClientService;
 import com.topschicken.employeeservice.util.mapper.EmployeeMapper;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Objects;
 
@@ -38,6 +42,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     private final EmployeeMapper employeeMapper;
     private final Wso2IdentityClientService wso2IdentityClientService;
     private final TransactionTemplate transactionTemplate;
+    private final AzureBlobStorageService azureBlobStorageService;
 
     @Override
     public EmployeeResponseDto createEmployee(EmployeeRequestDto requestDto) {
@@ -366,5 +371,50 @@ public class EmployeeServiceImpl implements EmployeeService {
                 employeeMapper.toResponseDtoList(page.getContent()),
                 PageMetaDataDto.from(page)
         );
+    }
+
+    @Override
+    @Transactional
+    public FileUploadResponseDto uploadProfileImage(Long id, MultipartFile file) {
+        log.info("Uploading profile image for employee ID: {}", id);
+
+        Employee employee = employeeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found with ID: " + id));
+
+        String oldBlobPath = employee.getProfileImageUrl();
+
+        FileUploadResponseDto uploadResult = azureBlobStorageService.uploadFile(
+                file, employee.getEmpCode(), FileCategory.PROFILE_IMAGE
+        );
+
+        employee.setProfileImageUrl(uploadResult.getBlobPath());
+        employeeRepository.saveAndFlush(employee);
+
+        if (oldBlobPath != null && !oldBlobPath.isBlank()) {
+            azureBlobStorageService.deleteFileSafely(oldBlobPath);
+        }
+
+        log.info("Successfully updated profile image for employee ID: {}", id);
+        return uploadResult;
+    }
+
+    @Override
+    @Transactional
+    public void deleteProfileImage(Long id) {
+        log.info("Deleting profile image for employee ID: {}", id);
+
+        Employee employee = employeeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found with ID: " + id));
+
+        String oldBlobPath = employee.getProfileImageUrl();
+        if (oldBlobPath == null || oldBlobPath.isBlank()) {
+            throw new ResourceNotFoundException("No profile image found for employee ID: " + id);
+        }
+
+        employee.setProfileImageUrl(null);
+        employeeRepository.saveAndFlush(employee);
+
+        azureBlobStorageService.deleteFileSafely(oldBlobPath);
+        log.info("Successfully deleted profile image for employee ID: {}", id);
     }
 }

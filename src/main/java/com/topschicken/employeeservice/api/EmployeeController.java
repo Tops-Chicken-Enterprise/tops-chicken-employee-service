@@ -4,6 +4,7 @@ import com.topschicken.employeeservice.dto.request.EmployeeRequestDto;
 import com.topschicken.employeeservice.dto.request.EmployeeTransferRequestDto;
 import com.topschicken.employeeservice.dto.response.ApiResponseDto;
 import com.topschicken.employeeservice.dto.response.EmployeeResponseDto;
+import com.topschicken.employeeservice.dto.response.FileUploadResponseDto;
 import com.topschicken.employeeservice.dto.response.paginate.PagedResponseDto;
 import com.topschicken.employeeservice.entity.enums.EmploymentStatus;
 import com.topschicken.employeeservice.service.EmployeeService;
@@ -15,9 +16,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @Slf4j
 @Validated
@@ -94,5 +97,24 @@ public class EmployeeController {
         return ResponseEntity.ok(ApiResponseDto.success(HttpStatus.OK.value(),
                 "Employees retrieved successfully", response)
         );
+    }
+
+    @PostMapping(value = "/{id}/profile-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponseDto<FileUploadResponseDto>> uploadProfileImage(
+            @PathVariable @Positive(message = "Employee ID must be positive") Long id,
+            @RequestParam("file") MultipartFile file) {
+        log.info("REST request to upload profile image for employee ID: {}", id);
+        FileUploadResponseDto response = employeeService.uploadProfileImage(id, file);
+        return ResponseEntity.ok(ApiResponseDto.success(HttpStatus.OK.value(),
+                "Profile image uploaded successfully", response));
+    }
+
+    @DeleteMapping("/{id}/profile-image")
+    public ResponseEntity<ApiResponseDto<Void>> deleteProfileImage(
+            @PathVariable @Positive(message = "Employee ID must be positive") Long id) {
+        log.info("REST request to delete profile image for employee ID: {}", id);
+        employeeService.deleteProfileImage(id);
+        return ResponseEntity.ok(ApiResponseDto.success(HttpStatus.NO_CONTENT.value(),
+                "Profile image deleted successfully", null));
     }
 }
