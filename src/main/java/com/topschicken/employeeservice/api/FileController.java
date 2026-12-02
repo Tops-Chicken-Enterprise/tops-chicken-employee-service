@@ -40,7 +40,7 @@ public class FileController {
     }
 
     @GetMapping("/presigned-url")
-    public ResponseEntity<ApiResponseDto> getPresignedUrl(
+    public ResponseEntity<ApiResponseDto<Map<String, String>>> getPresignedUrl(
             @RequestParam("blobPath") @NotBlank(message = "Blob path cannot be blank") String blobPath) {
 
         Map<String, String> response = fileManagementService.getPresignedUrl(blobPath);

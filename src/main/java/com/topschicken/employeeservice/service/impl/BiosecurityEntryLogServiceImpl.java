@@ -7,6 +7,7 @@ import com.topschicken.employeeservice.dto.response.paginate.PagedResponseDto;
 import com.topschicken.employeeservice.entity.BiosecurityEntryLog;
 import com.topschicken.employeeservice.entity.Employee;
 import com.topschicken.employeeservice.entity.enums.SanitizationStatus;
+import com.topschicken.employeeservice.exception.BusinessValidationException;
 import com.topschicken.employeeservice.exception.ResourceNotFoundException;
 import com.topschicken.employeeservice.repository.BiosecurityEntryLogRepository;
 import com.topschicken.employeeservice.repository.EmployeeRepository;
@@ -89,7 +90,7 @@ public class BiosecurityEntryLogServiceImpl implements BiosecurityEntryLogServic
     public PagedResponseDto<BiosecurityEntryLogResponseDto> getLogsByFarmAndDateRange(
             Long farmId, Long shedId, LocalDateTime startTime, LocalDateTime endTime, Pageable pageable) {
         if (endTime.isBefore(startTime)) {
-            throw new IllegalArgumentException("End time cannot be earlier than start time");
+            throw new BusinessValidationException("End time cannot be earlier than start time");
         }
         Page<BiosecurityEntryLog> page = entryLogRepository.findLogsByFarmAndDateRange(
                 farmId, shedId, startTime, endTime, pageable);
@@ -166,7 +167,7 @@ public class BiosecurityEntryLogServiceImpl implements BiosecurityEntryLogServic
 
     private void validateTimes(LocalDateTime entryTime, LocalDateTime exitTime) {
         if (exitTime != null && exitTime.isBefore(entryTime)) {
-            throw new IllegalArgumentException("Exit time cannot be earlier than entry time");
+            throw new BusinessValidationException("Exit time cannot be earlier than entry time");
         }
     }
 }
