@@ -7,6 +7,7 @@ import com.topschicken.employeeservice.dto.response.paginate.PagedResponseDto;
 import com.topschicken.employeeservice.entity.Employee;
 import com.topschicken.employeeservice.entity.MedicalRecord;
 import com.topschicken.employeeservice.entity.enums.FitnessStatus;
+import com.topschicken.employeeservice.exception.BusinessValidationException;
 import com.topschicken.employeeservice.exception.ResourceNotFoundException;
 import com.topschicken.employeeservice.repository.EmployeeRepository;
 import com.topschicken.employeeservice.repository.MedicalRecordRepository;
@@ -193,7 +194,7 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
 
     private void validateDates(LocalDate checkupDate, LocalDate expiryDate) {
         if (expiryDate != null && expiryDate.isBefore(checkupDate)) {
-            throw new IllegalArgumentException("Expiry date cannot be earlier than checkup date");
+            throw new BusinessValidationException("Expiry date cannot be earlier than checkup date");
         }
     }
 }

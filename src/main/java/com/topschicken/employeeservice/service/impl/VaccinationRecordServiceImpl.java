@@ -8,6 +8,7 @@ import com.topschicken.employeeservice.entity.Employee;
 import com.topschicken.employeeservice.entity.VaccinationRecord;
 import com.topschicken.employeeservice.entity.VaccineType;
 import com.topschicken.employeeservice.entity.enums.VaccinationStatus;
+import com.topschicken.employeeservice.exception.BusinessValidationException;
 import com.topschicken.employeeservice.exception.DuplicateResourceException;
 import com.topschicken.employeeservice.exception.ResourceNotFoundException;
 import com.topschicken.employeeservice.repository.EmployeeRepository;
@@ -230,7 +231,7 @@ public class VaccinationRecordServiceImpl implements VaccinationRecordService {
             LocalDate administeredDate, LocalDate requestedExpiryDate, VaccineType vaccineType) {
         if (requestedExpiryDate != null) {
             if (requestedExpiryDate.isBefore(administeredDate)) {
-                throw new IllegalArgumentException("Expiry date cannot be earlier than administered date");
+                throw new BusinessValidationException("Expiry date cannot be earlier than administered date");
             }
             return requestedExpiryDate;
         }

@@ -24,7 +24,7 @@ import java.util.List;
 @Slf4j
 @Validated
 @RestController
-@RequestMapping("vaccine-types")
+@RequestMapping("/vaccine-types")
 @RequiredArgsConstructor
 public class VaccineTypeController {
 
